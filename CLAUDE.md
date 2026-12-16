@@ -112,15 +112,15 @@ Avant de rendre la main : ruff, pyright et pytest passent ; les scénarios de ma
 
 En début de tâche, regarder les skills et agents de la session et utiliser ceux du tableau qui s'appliquent. S'il en manque un, prendre le repli et le dire dans le rapport de revue. La skill `review-branch` et les agents `dvb-*` sont versionnés dans `.claude/` : ils sont toujours là.
 
-| Moment | Si disponible | Repli |
-| --- | --- | --- |
-| Concevoir une fonctionnalité ou un changement non trivial | `superpowers:brainstorming`, `superpowers:writing-plans` ; confronter le plan à l'architecture avec `dvb-reviewer` | agent `Plan` |
-| Écrire le code | `superpowers:test-driven-development`, `andrej-karpathy-skills:karpathy-guidelines` | le test d'abord, à la main |
-| Bug, test qui échoue, comportement inattendu | `superpowers:systematic-debugging`, `voltagent-qa-sec:debugger` | reproduire par un test avant de corriger |
-| Firmware, usb_com, contrat brain ↔ Teensy | `voltagent-domains:embedded-systems` | `general-purpose` |
-| Avant de dire « fini » ou « ça passe » | `superpowers:verification-before-completion` | relancer les commandes et lire leur sortie |
-| Avant chaque `git push` ou `gh pr create` | skill `review-branch` (section 6) | — |
-| Retours de relecture, d'un agent ou d'une personne | `superpowers:receiving-code-review` | vérifier chaque retour dans le code avant de l'appliquer |
+| Moment                                                    | Si disponible                                                                                                      | Repli                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Concevoir une fonctionnalité ou un changement non trivial | `superpowers:brainstorming`, `superpowers:writing-plans` ; confronter le plan à l'architecture avec `dvb-reviewer` | agent `Plan`                                             |
+| Écrire le code                                            | `superpowers:test-driven-development`, `andrej-karpathy-skills:karpathy-guidelines`                                | le test d'abord, à la main                               |
+| Bug, test qui échoue, comportement inattendu              | `superpowers:systematic-debugging`, `voltagent-qa-sec:debugger`                                                    | reproduire par un test avant de corriger                 |
+| Firmware, usb_com, contrat brain ↔ Teensy                 | `voltagent-domains:embedded-systems`                                                                               | `general-purpose`                                        |
+| Avant de dire « fini » ou « ça passe »                    | `superpowers:verification-before-completion`                                                                       | relancer les commandes et lire leur sortie               |
+| Avant chaque `git push` ou `gh pr create`                 | skill `review-branch` (section 6)                                                                                  | —                                                        |
+| Retours de relecture, d'un agent ou d'une personne        | `superpowers:receiving-code-review`                                                                                | vérifier chaque retour dans le code avant de l'appliquer |
 
 Un agent de relecture reçoit la demande mot pour mot et le diff, jamais ses propres conclusions : on veut un regard indépendant.
 
