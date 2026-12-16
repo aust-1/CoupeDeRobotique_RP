@@ -1,0 +1,8 @@
+{
+    "name": "pid",
+    "version": "1.0.0",
+    "description": "PI corrector with anti-windup, used by the loops of the rolling base",
+    "keywords": "pid",
+    "frameworks": "*",
+    "platforms": "*"
+  }

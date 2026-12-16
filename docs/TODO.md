@@ -268,6 +268,8 @@ Les jalons A à C ne demandent aucune carte Teensy, et les sections 12 à 14 ne 
 - [x] Tâche à la fréquence des pistes, lecture du snapshot ; pistes du balayage reçu, pose et vitesse du dernier statut moteur (ADR 0015).
 - [x] Obstacle dans la zone → `stop(SMOOTH)` immédiat + événement `ObstacleStop`, publié une fois dans `AvoidanceStatus` avant le stop ; le stop est renvoyé tant que le robot roule (ADR 0015).
 - [x] Obstacle plus loin sur la trajectoire → vitesse max réduite par `MotionPort.set_max_speed` (renvoi du `GOTO` en cours, ADR 0003, ADR 0010), seulement quand la vitesse plafond change : chaque renvoi remet à zéro la détection de blocage de la Teensy. Le renvoi ne dépasse jamais la `max_speed` du `GOTO` en cours, sinon un recul repartirait plus vite que `reverse_max_speed` (contrat de l'ADR 0014) : le port borne le renvoi et n'envoie rien sans changement ; paliers décidés sur une zone d'anticipation de longueur fixe (ADR 0015).
+- [ ] Deux renvois du `GOTO` espacés d'au moins deux fois `BLOCK_TIME` (jamais un `stop()`) : sinon une vitesse plafond qui change de palier à chaque balayage remet sans cesse à zéro la détection de blocage de la Teensy (ADR 0003, ADR 0010). Pas encore fait par le service de l'ADR 0015.
+- [x] Zone surveillée d'après le statut de la Teensy (`MOVING`, vitesse mesurée), pas d'après le `move()` en cours : un `GOTO` relancé par un renvoi qui croise un `BLOCKED` reste surveillé (ADR 0003, ADR 0010, ADR 0015).
 - [x] Lidar muet depuis 300 ms → arrêt et aucun départ tant qu'il ne revient pas (8.5).
 - [x] En profil `match`, la config refuse toute désactivation de l'évitement (désactivation volontaire = disqualification, RG H.4) : aucun interrupteur, un champ inconnu est refusé dans tous les profils (ADR 0015).
 - [ ] Lidar intermittent : après un silence, un balayage isolé n'est vu qu'au statut moteur suivant, et le délai de 300 ms repart de là ; un mouvement lancé juste après peut rouler jusqu'à environ 350 ms sans nouveau balayage (relecture de 6.2). Attendre aussi les pistes dans `Avoidance._while_mute`, ou compter le délai depuis l'arrivée du balayage. Rendre en même temps `test_a_move_sent_just_before_the_lidar_is_found_mute_does_not_run_blind` indépendant de l'ordre des minuteurs de `FakeClock`.
@@ -442,16 +444,16 @@ Les jalons A à C ne demandent aucune carte Teensy, et les sections 12 à 14 ne 
 
 ### 12.1 Contrat brain ↔ Teensy moteur — `docs/adr/0003-motion-protocol.md`
 
-Écrit à partir du firmware moteur actuel et des attentes du brain : contrat de `MotionPort` et points à valider de l'ADR 0010. Proposé dans l'ADR 0003 (branche `feat/asservissement-v1`, à approuver) ; le brain le suit déjà (ADR 0010).
+Écrit à partir du firmware moteur actuel et des attentes du brain : contrat de `MotionPort` et points à valider de l'ADR 0010. Accepté le 2026-11-19 dans l'ADR 0003 ; le brain le suit (ADR 0010).
 
-- [ ] Contenu exact de `HEARTBEAT`, `MOVE`, `STOP`, `RESET_POSE`, `MOTION_STATUS`, `SET_CONTROL_PARAMS`, `START_TRACE`, `TRACE_SAMPLE`, `TRACE_END` (6.2) : champs, types, unités, IDs.
-- [ ] Fréquences : heartbeat 20 Hz, statut 20 Hz à cadence fixe, arrêt de la Teensy après 200 ms sans heartbeat.
-- [ ] Sémantique d'un `MOVE` reçu pendant un autre ou pendant le freinage d'un `STOP` (`FakeMotion` le lance une fois le robot arrêté, ADR 0011), et de la vitesse max modifiée en cours de mouvement.
-- [ ] `STOP` normal freiné à `MAX_ACCEL` réglé, même valeur que `avoidance.decel` de la zone de sécurité, quel que soit le `max_accel` du `MOVE` en cours (21.1 ; écart 1 relevé par l'ADR 0010).
-- [ ] Comportements du firmware écrits dans l'ADR : `STOP` normal sans effet moteurs libres (après un `STOP` urgent, un BAU ou la perte du heartbeat) jusqu'au prochain `MOVE`, `MOVING` jusqu'à la fin du freinage, `MOVE` reçu pendant un freinage lancé une fois le robot arrêté (écart 2 relevé par l'ADR 0010).
-- [ ] Propositions de l'ADR 0010 tranchées : ignorer un `MOVE` qui reprend le `move_id` d'un mouvement fini (écart 4), garder la détection de blocage quand un `MOVE` continue le mouvement en cours (écart 5).
-- [ ] Redémarrage de la Teensy détectable (`boot_id`) ; Teensy inerte tant qu'elle n'a pas reçu ses réglages.
-- [ ] ADR relu et approuvé côté firmware et côté brain avant d'en coder les messages (cases 12.3 et 13.4).
+- [x] Contenu exact de `HEARTBEAT`, `MOVE`, `STOP`, `RESET_POSE`, `MOTION_STATUS`, `SET_CONTROL_PARAMS`, `START_TRACE`, `TRACE_SAMPLE`, `TRACE_END` (6.2) : champs, types, unités, IDs.
+- [x] Fréquences : heartbeat 20 Hz, statut 20 Hz à cadence fixe, arrêt de la Teensy après 200 ms sans heartbeat.
+- [x] Sémantique d'un `MOVE` reçu pendant un autre ou pendant le freinage d'un `STOP` (`FakeMotion` le lance une fois le robot arrêté, ADR 0011), et de la vitesse max modifiée en cours de mouvement.
+- [x] `STOP` normal freiné à `MAX_ACCEL` réglé, même valeur que `avoidance.decel` de la zone de sécurité, quel que soit le `max_accel` du `MOVE` en cours (21.1 ; écart 1 relevé par l'ADR 0010).
+- [x] Comportements du firmware écrits dans l'ADR : `STOP` normal sans effet moteurs libres (après un `STOP` urgent, un BAU ou la perte du heartbeat) jusqu'au prochain `MOVE`, `MOVING` jusqu'à la fin du freinage, `MOVE` reçu pendant un freinage lancé une fois le robot arrêté (écart 2 relevé par l'ADR 0010).
+- [x] Propositions de l'ADR 0010 tranchées : ignorer un `MOVE` qui reprend le `move_id` d'un mouvement fini (écart 4), garder la détection de blocage quand un `MOVE` continue le mouvement en cours (écart 5) : écartées.
+- [x] Redémarrage de la Teensy détectable (`boot_id`) ; Teensy inerte tant qu'elle n'a pas reçu ses réglages.
+- [x] ADR relu et approuvé côté firmware et côté brain avant d'en coder les messages (cases 12.3 et 13.4).
 
 ### 12.2 Contrat brain ↔ Teensy actionneurs — ADR dans `docs/adr/`
 
@@ -463,17 +465,17 @@ Les jalons A à C ne demandent aucune carte Teensy, et les sections 12 à 14 ne 
 
 ### 12.3 usb_com v2 (C++ et Python)
 
-- [ ] Découpage COBS (`0x00` en fin de message) à la place de la signature de 4 octets (6.2).
-- [ ] CRC-16 à la place du CRC-8, même variante des deux côtés, documentée.
-- [ ] Trame : `[msg_id u8][payload N][len u8][crc16 u16]` puis COBS puis `0x00`.
-- [ ] Index de réception sur 16 bits, contrôle de la taille avant copie.
+- [x] Découpage COBS (`0x00` en fin de message) à la place de la signature de 4 octets (6.2).
+- [x] CRC-16 à la place du CRC-8, même variante des deux côtés, documentée.
+- [x] Trame : `[msg_id u8][payload N][len u8][crc16 u16]` puis COBS puis `0x00`.
+- [x] Index de réception sur 16 bits, contrôle de la taille avant copie.
 - [ ] Un seul écrivain côté Python (file asyncio).
-- [ ] Plages d'ID inchangées : 0–127 Pi → Teensy, 128–255 Teensy → Pi, 127 = NACK.
-- [ ] Nouveaux messages du contrat moteur (case 12.1), dans `messages.h` et `messages.py`.
+- [x] Plages d'ID inchangées : 0–127 Pi → Teensy, 128–255 Teensy → Pi, 127 = NACK.
+- [x] Nouveaux messages du contrat moteur (case 12.1), dans `messages.h` et `messages.py`.
 - [ ] Nouveaux messages du contrat actionneurs (case 12.2), dans `messages.h` et `messages.py`.
 - [ ] Teensy reconnue par son numéro de série.
-- [ ] CI : vérification que `messages.h` et `messages.py` ont les mêmes ID et tailles.
-- [ ] Tests aller-retour Python ↔ C++ (codec compilé sur PC), avec trames abîmées, tronquées et concaténées.
+- [x] CI : vérification que `messages.h` et `messages.py` ont les mêmes ID et tailles.
+- [x] Tests aller-retour Python ↔ C++ (codec compilé sur PC), avec trames abîmées, tronquées et concaténées.
 
 ---
 
@@ -481,39 +483,52 @@ Les jalons A à C ne demandent aucune carte Teensy, et les sections 12 à 14 ne 
 
 ### 13.1 Bibliothèque de contrôle portable
 
-- [ ] Correcteurs, générateur, odométrie et détection de blocage sans accès matériel, compilés en `teensy41` et `native` (7.1).
-- [ ] Tests `pio test -e native` de chaque brique.
+- [x] Correcteurs, générateur, odométrie et détection de blocage sans accès matériel, compilés en `teensy41` et `native` (7.1).
+- [x] Tests `pio test -e native` de chaque brique.
 
 ### 13.2 Mesure et commande
 
 - [ ] Lecture des roues codeuses AMT102-V par les décodeurs de quadrature de la Teensy.
 - [ ] Commande PWM + DIR à 30–40 kHz, en tension, compensée par V_bat mesurée.
-- [ ] Deux PI de vitesse de roue.
-- [ ] P + anticipation sur distance et angle, répartition sur les roues.
-- [ ] Générateur de trapèze pour chaque mouvement.
-- [ ] Deux positions : parcours depuis le début du mouvement (boucles) et position absolue (recalée par `RESET_POSE`, éventuellement `CORRECT_POSE` plus tard).
-- [ ] Détection de blocage remontée dans le statut.
-- [ ] Mouvements : tourner (angle ou cap), avancer / reculer, aller à un point, pousser jusqu'au blocage, avec identifiant et statut.
+- [x] Deux PI de vitesse de roue.
+- [x] P + anticipation sur distance et angle, répartition sur les roues.
+- [x] Générateur de trapèze pour chaque mouvement.
+- [x] Deux positions : parcours depuis le début du mouvement (boucles) et position absolue (recalée par `RESET_POSE`, éventuellement `CORRECT_POSE` plus tard).
+- [x] Détection de blocage remontée dans le statut.
+- [x] Mouvements : tourner (angle ou cap), avancer / reculer, aller à un point, pousser jusqu'au blocage, avec identifiant et statut.
 
 ### 13.3 Sûreté
 
-- [ ] Arrêt (décélération) après 200 ms sans `HEARTBEAT`.
-- [ ] `STOP` normal par le générateur, `STOP` urgent : commande et intégrateurs à zéro.
+- [x] Arrêt (décélération) après 200 ms sans `HEARTBEAT`.
+- [x] `STOP` normal par le générateur, `STOP` urgent : commande et intégrateurs à zéro.
 - [ ] Robot inerte tant que les réglages n'ont pas été reçus ; drivers à l'arrêt tant que le programme n'a pas démarré (R8).
 - [ ] Détection du BAU (R2), commande et intégrateurs à zéro, état remonté dans `MOTION_STATUS`.
-- [ ] Identifiant de démarrage (`boot_id`) dans le statut.
+- [x] Identifiant de démarrage (`boot_id`) dans le statut.
 
 ### 13.4 Communication et réglage
 
-- [ ] `MOTION_STATUS` à fréquence fixe (≥ 10 Hz), indépendante des tours de `loop()`.
-- [ ] `SET_CONTROL_PARAMS` : gains et paramètres du générateur à chaud.
-- [ ] `START_TRACE` (échelon de tension en boucle ouverte ou de consigne en boucle fermée), `TRACE_SAMPLE`, `TRACE_END` avec les réglages réellement utilisés.
-- [ ] Messages `PRINT` réservés au debug, désactivables.
+- [x] `MOTION_STATUS` à fréquence fixe (≥ 10 Hz), indépendante des tours de `loop()`.
+- [x] `SET_CONTROL_PARAMS` : gains et paramètres du générateur à chaud.
+- [x] `START_TRACE` (échelon de tension en boucle ouverte ou de consigne en boucle fermée), `TRACE_SAMPLE`, `TRACE_END` avec les réglages réellement utilisés.
+- [x] Messages `PRINT` réservés au debug, désactivables.
 
 ### 13.5 Teensy virtuelle
 
 - [ ] Bibliothèque de contrôle (case 13.1) compilée en `native`, sur un pseudo-terminal (`pty`), avec le vrai protocole (case 12.3) et le watchdog (12.1).
 - [ ] Option « débrancher » : couper le pseudo-terminal à la demande, pour tester la perte du lien (case 15.1).
+
+### 13.6 Essais sur la vraie Teensy moteur
+
+Le firmware moteur (13.1 à 13.4) et usb_com v2 (12.3) n'ont tourné que sur PC : tests `native`, simulation et tests d'usb_com, sans accès au robot avant janvier 2027. Ils sont mergés sans essai sur la carte. Ces essais passent avant toute case qui roule sur la table (15.1, 21) ; les valeurs de `simulation/plant.h` sont fictives.
+
+- [ ] Flash en `teensy41`, puis côté Pi : `MOTION_STATUS` reçu toutes les 50 ms, trames COBS et CRC-16 sans erreur sur le vrai USB, `NACK` suivi du renvoi, `boot_id` qui change à chaque redémarrage.
+- [ ] Teensy inerte tant qu'elle n'a pas ses 17 réglages, puis `CONFIGURED` ; moteurs à l'arrêt au démarrage (R8).
+- [ ] Sens des moteurs (`L_DIR`, `R_DIR`) et des codeurs, résolution, diamètre et entraxe (Points à valider) : ligne droite de 1 m et tour sur place mesurés sur la table.
+- [ ] Chien de garde : script de banc arrêté en plein mouvement, puis câble USB débranché → le robot freine à `MAX_ACCEL` et coupe ses moteurs une fois arrêté.
+- [ ] Identification des moteurs par `START_TRACE` (échelon en boucle ouverte, section 8 du document d'asservissement), gains recalculés, puis valeurs de `simulation/plant.h` remplacées par les mesures.
+- [ ] Chaque mouvement de l'ADR 0003 : `ROTATE_BY`, `ROTATE_TO`, `STRAIGHT` en avant et en arrière (signe de `v` en recul, Points à valider), `GOTO` avec et sans cap, en marche arrière, renvoyé avec une autre vitesse max ; `STOP` normal et urgent ; `ARRIVED` dans les tolérances.
+- [ ] Détection de blocage et recalage contre une bordure avec `bench/recalage.py` (`BLOCK_*`, `PUSH_VOLTAGE`).
+- [ ] BAU et V_bat, une fois câblés (Points à valider).
 
 ---
 
@@ -649,7 +664,7 @@ Les jalons A à C ne demandent aucune carte Teensy, et les sections 12 à 14 ne 
 
 ### 21.1 Mesures sur table
 
-- [ ] Décélération réelle de `stop(SMOOTH)` → `control.max_accel_mps2` (ADR 0015).
+- [ ] Décélération réelle de la base, sans glissement des roues ni chute de la charge transportée → `control.max_accel_mps2`, envoyé à la Teensy comme `MAX_ACCEL` : le `STOP` normal et la perte du heartbeat freinent toujours à `MAX_ACCEL`, même pendant un mouvement lent (ADR 0003, ADR 0015).
 - [ ] Réglages de l'évitement : temps de réaction (lidar et âge du statut), distance d'arrêt réelle à 0,3 et 0,5 m/s comparée à la zone, marges, paliers, zone d'anticipation, masquage, limite au départ d'une ligne droite (Points à valider, ADR 0015) ; chaque valeur mesurée sort de `provisional`.
 - [ ] Dérive d'odométrie sur un parcours de 100 s → décision sur les recalages en cours de match (ADR).
 - [ ] Temps de planification et CPU par processus sur la Pi (< 50 % au total, aucun cœur > 80 %).
@@ -695,11 +710,6 @@ Chaque point bloque les cases indiquées.
 
 | Point à valider | Cases bloquées |
 | --- | --- |
-| Unités sur le fil USB : SI (m, rad, m/s) ou unités Teensy (cm, cm/s) avec conversion dans l'adaptateur. Proposé : SI (ADR 0003, à approuver) | 12.1, 12.3, 15.1 |
-| Types des champs des messages : `float` ou `double`. Proposé : `float` (ADR 0003, à approuver) | 12.1, 12.3 |
-| Variante exacte du CRC-16. Proposé : CRC-16/CCITT-FALSE (ADR 0003, à approuver) | 12.3 |
-| Comportement d'un `MOVE` reçu pendant un autre, et vitesse max modifiable ou non en cours de mouvement. Proposé dans l'ADR 0003, à approuver | 12.1, 6.2 |
-| Écarts entre l'ADR 0003 et le firmware de `feat/asservissement-v1`, relevés par l'ADR 0010 : le `STOP` normal freine avec l'accélération du `MOVE` en cours et non à `MAX_ACCEL` réglé (zone de sécurité trop courte) ; comportements du firmware que l'ADR 0003 n'écrit pas (`STOP` normal sans effet moteurs libres, `MOVING` jusqu'à la fin du freinage, `MOVE` reçu pendant un freinage lancé une fois le robot arrêté) ; propositions : ignorer un `MOVE` qui reprend le `move_id` d'un mouvement fini, garder la détection de blocage quand un `MOVE` continue le mouvement en cours | 6.2, 12.1, 13.3, 15.1, 21.1 |
 | Empreinte réelle du robot en déplacement (rayon du cercle circonscrit, polygone), éléments portés et actionneurs sortis compris : jusqu'à 1400 mm de périmètre déployé (RG F). En attendant, rayon provisoire de 212 mm dans `config/robot.json`, listé dans `provisional` (ADR 0013) | 2.4, 5.1, 6.1, 7.4 |
 | Distance du centre du robot (le point que suit la pose de l'odométrie) à sa face arrière, qui pousse contre une bordure au recalage ; face plane et sans actionneur qui dépasse, à confirmer. En attendant, 150 mm provisoires dans `config/robot.json` (`geometry.rear_mm`, ADR 0014) | 5.4, 8.1, 21.1 |
 | Réglages provisoires de l'évitement dans `config/robot.json`, listés dans `provisional` : `control.max_accel_mps2` (1 m/s², décélération de `stop(SMOOTH)`), temps de réaction 0,18 s, marges 30 et 10 mm, paliers 0,3 et 0,2 m/s, zone d'anticipation 500 mm, masquage 30 mm (ADR 0015), à mesurer et régler sur table ; la zone d'anticipation doit dépasser la zone d'arrêt à la vitesse max | 6.1, 6.2, 8.1, 9.1, 21.1 |
@@ -715,6 +725,11 @@ Chaque point bloque les cases indiquées.
 | Fin de match (ADR 0019) : réglages provisoires de la section `endgame` de `config/robot.json` (0,5 m/s, 180 °/s, tolérance 20 mm, période 0,5 s), positions rentrées des actionneurs, qui ne reprennent rien de ce qui vient d'être lâché, pose de fin avec l'empreinte réelle du robot, qui n'est pas un disque. Règlement : les pierres portées, lâchées à l'arrivée dans la salle du trône, sont dans la cour ; comptent-elles parmi les 3 pierres stockées (RJ E.1.b) ? À faire confirmer (FAQ) | 7.4, 9.1, 21.1 |
 | GPIO, pull-up et niveau logique de la tirette | 15.3 |
 | Câblage du BAU conforme à R1, R2 et R8 du document d'asservissement | 13.3, 8.2 |
+| Broche et niveau de la détection du BAU sur la Teensy moteur (R2) : `ESTOP_PIN` à renseigner dans `config.h` ; d'ici là, le statut signale `ESTOP_SENSOR_MISSING` | 13.3, 8.3 |
+| Broche et rapport du pont diviseur de V_bat (R7) : `VBAT_PIN` et `VBAT_DIVIDER_RATIO` à renseigner ; d'ici là, 14,8 V par défaut et `VBAT_MISSING` dans le statut | 13.2, 8.3 |
+| Codeurs sur des broches des décodeurs de quadrature matériels (R5) : les broches actuelles (11 à 14) passent par des interruptions | 13.2 |
+| Roues codeuses : réglage du DIP switch des AMT102-V, diamètre et entraxe mesurés (`config.h`) | 13.2 |
+| Tension de poussée contre la bordure (`PUSH_VOLTAGE`) : force acceptable pour le robot et la table | 8.1 |
 | Variante ROS 2 et pilote du TiM561, résolution angulaire réelle | 11.3, 16.1 |
 | Horloge commune container lidar / brain pour l'horodatage des balayages | 16.1, 16.2 |
 | Format UDP des échanges avec le calcul déporté, et contenu des observations (tags vus, pose sur la table, instant de l'image ; types provisoires de l'ADR 0011). Le modèle du monde les garde telles quelles ; leur lien avec les éléments (quel tag sur quel élément) en dépend (ADR 0012) | 17 |
