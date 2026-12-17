@@ -1,0 +1,60 @@
+name: sonar
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware/teensy_motor
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Historique complet : necessaire pour le blame et la detection du nouveau code
+          fetch-depth: 0
+
+      - name: Installer PlatformIO et gcovr
+        run: |
+          pipx install platformio
+          pipx install gcovr
+
+      - name: Base de compilation Teensy 4.1
+        run: |
+          pio run -e teensy41 -t compiledb
+          # La lib usb_com est liee par symlink : on remet les vrais chemins
+          # pour que Sonar fasse le lien avec packages/usb_com/cpp
+          python3 - <<'EOF'
+          import json, os
+          path = "compile_commands.json"
+          with open(path) as f:
+              db = json.load(f)
+          for entry in db:
+              file = entry["file"]
+              if not os.path.isabs(file):
+                  file = os.path.join(entry["directory"], file)
+              entry["file"] = os.path.realpath(file)
+          with open(path, "w") as f:
+              json.dump(db, f, indent=1)
+          EOF
+
+      - name: Tests natifs avec couverture
+        run: |
+          pio test -e coverage
+          gcovr --root "$GITHUB_WORKSPACE" \
+                --filter "$GITHUB_WORKSPACE/firmware/teensy_motor/lib/" \
+                --sonarqube "$GITHUB_WORKSPACE/coverage.xml" \
+                .pio/build/coverage
+
+      - name: Analyse SonarQube Cloud
+        uses: SonarSource/sonarqube-scan-action@v6
+        with:
+          projectBaseDir: ${{ github.workspace }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
